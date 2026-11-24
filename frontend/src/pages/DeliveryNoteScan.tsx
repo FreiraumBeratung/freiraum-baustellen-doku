@@ -7,10 +7,12 @@ import {
   downloadExport,
   listDeliveryNotePhotos,
   resolveBackendPublicUrl,
+  officeSendOptions,
   uploadDeliveryNotePhoto,
   type DeliveryNote,
   type ReportPhoto,
 } from '../api/client'
+import { OfficeSendPicker } from '../components/OfficeSendPicker'
 import { InlineCameraModal } from '../components/InlineCameraModal'
 import { DocumentScanModal } from '../components/DocumentScanModal'
 import { BigButton, Card, PageTitle } from '../components/ui'
@@ -143,7 +145,7 @@ export function DeliveryNoteScanPage() {
     }
   }
 
-  async function sendOffice() {
+  async function sendOffice(toEmails?: string[]) {
     if (!doc || writeBlocked || officeBusy) return
     if (!photos.length) {
       setErr('Bitte mindestens eine Seite scannen.')
@@ -155,7 +157,7 @@ export function DeliveryNoteScanPage() {
     try {
       const res = await api<{ ok: boolean; simulated: boolean; message: string }>(
         `/api/delivery-notes/${encodeURIComponent(doc.id)}/send-office`,
-        { method: 'POST' },
+        officeSendOptions(toEmails),
       )
       setMsg(res.message?.trim() || 'Lieferschein wurde ans Büro gesendet.')
       setSentOk(true)
@@ -370,24 +372,29 @@ export function DeliveryNoteScanPage() {
               <BigButton type="button" variant="secondary" disabled={dlBusy} onClick={() => void downloadPdf()}>
                 {dlBusy ? '…' : 'PDF laden'}
               </BigButton>
-              <BigButton
-                type="button"
-                variant="secondary"
+              <OfficeSendPicker
                 disabled={!photos.length || officeBusy || writeBlocked}
-                onClick={() => void sendOffice()}
+                onSend={(emails) => void sendOffice(emails)}
               >
-                {officeBusy ? 'Wird gesendet…' : 'Erneut ans Büro senden'}
-              </BigButton>
+                <BigButton
+                  type="button"
+                  variant="secondary"
+                  disabled={!photos.length || officeBusy || writeBlocked}
+                >
+                  {officeBusy ? 'Wird gesendet…' : 'Erneut ans Büro senden'}
+                </BigButton>
+              </OfficeSendPicker>
             </>
           ) : (
             <>
-              <BigButton
-                type="button"
+              <OfficeSendPicker
                 disabled={!photos.length || officeBusy || writeBlocked}
-                onClick={() => void sendOffice()}
+                onSend={(emails) => void sendOffice(emails)}
               >
-                {officeBusy ? 'Wird gesendet…' : 'Ans Büro senden'}
-              </BigButton>
+                <BigButton type="button" disabled={!photos.length || officeBusy || writeBlocked}>
+                  {officeBusy ? 'Wird gesendet…' : 'Ans Büro senden'}
+                </BigButton>
+              </OfficeSendPicker>
               <BigButton type="button" variant="secondary" disabled={dlBusy} onClick={() => void downloadPdf()}>
                 {dlBusy ? '…' : 'PDF laden'}
               </BigButton>

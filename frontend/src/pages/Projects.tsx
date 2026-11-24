@@ -1,6 +1,7 @@
 import { Download, Layers, RotateCcw, Send, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { api, downloadExport } from '../api/client'
+import { api, downloadExport, officeSendOptions } from '../api/client'
+import { OfficeSendPicker } from '../components/OfficeSendPicker'
 import { BigButton, Card, PageTitle, Switch } from '../components/ui'
 import { useWriteBlocked } from '../hooks/useWriteBlocked'
 import { formatDateDe, toIsoDateInput } from '../utils/formatDateDe'
@@ -153,14 +154,14 @@ export function ProjectsPage() {
     }
   }
 
-  async function sendCollective(p: Project) {
+  async function sendCollective(p: Project, toEmails?: string[]) {
     if (writeBlocked) return
     setBusyRunId(p.id)
     setRunMsg((m) => ({ ...m, [p.id]: '' }))
     try {
       const res = await api<{ ok: boolean; message: string }>(
         `/api/projects/${p.id}/collective-report/send-office`,
-        { method: 'POST' },
+        officeSendOptions(toEmails),
       )
       setRunMsg((m) => ({ ...m, [p.id]: res.message?.trim() || 'Gesamtbericht ans Büro gesendet.' }))
     } catch (ex) {
@@ -439,15 +440,19 @@ export function ProjectsPage() {
                     </button>
                   ) : null}
 
-                  <button
-                    type="button"
+                  <OfficeSendPicker
                     disabled={writeBlocked || busyRunId === p.id}
-                    onClick={() => sendCollective(p)}
-                    className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-[0.9rem] bg-black/55 py-[0.55rem] text-[0.76rem] font-semibold text-orange-300/95 ring-1 ring-orange-400/30 transition hover:bg-black/65 active:scale-[0.99] disabled:opacity-40"
+                    onSend={(emails) => void sendCollective(p, emails)}
                   >
-                    <Send strokeWidth={2} className="h-4 w-4" aria-hidden />
-                    Gesamtbericht ans Büro senden
-                  </button>
+                    <button
+                      type="button"
+                      disabled={writeBlocked || busyRunId === p.id}
+                      className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-[0.9rem] bg-black/55 py-[0.55rem] text-[0.76rem] font-semibold text-orange-300/95 ring-1 ring-orange-400/30 transition hover:bg-black/65 active:scale-[0.99] disabled:opacity-40"
+                    >
+                      <Send strokeWidth={2} className="h-4 w-4" aria-hidden />
+                      Gesamtbericht ans Büro senden
+                    </button>
+                  </OfficeSendPicker>
 
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <button

@@ -53,7 +53,15 @@ from app.services.delivery_note import (
     remove_delivery_note,
     save_delivery_note_photos,
 )
+from app.services.office_recipients import (
+    extra_office_emails_from_profile,
+    fanout_office_send,
+    normalize_extra_office_emails,
+    parse_send_office_body,
+    resolve_office_send_recipients,
+)
 from app.services.site_protocol import (
+    PROTOCOL_MODES,
     build_protocol_reminder,
     create_protocol_doc,
     find_protocol,
@@ -660,6 +668,7 @@ def _normalize_company_profile(prof: dict[str, Any]) -> dict[str, Any]:
         "companyName": str(prof.get("companyName") or ""),
         "contactPerson": str(prof.get("contactPerson") or ""),
         "officeEmail": str(prof.get("officeEmail") or ""),
+        "extraOfficeEmails": extra_office_emails_from_profile(prof),
         "phone": str(prof.get("phone") or ""),
         "address": str(prof.get("address") or ""),
         "defaultExportFormat": export_fmt,
@@ -696,6 +705,7 @@ class CompanyProfileBody(BaseModel):
     companyName: str = ""
     contactPerson: str = ""
     officeEmail: str = ""
+    extraOfficeEmails: list[str] | None = None
     phone: str = ""
     address: str = ""
     defaultExportFormat: str = "PDF"
@@ -1409,8 +1419,9 @@ def export_task_completion_pdf(
 
 
 @app.post("/api/tasks/{task_id}/completion/send-office")
-def send_task_completion_to_office_endpoint(
+async def send_task_completion_to_office_endpoint(
     task_id: str,
+    request: Request,
     user_id: str = Depends(require_company_owner),
     store: TenantStore = Depends(get_tenant_store),
 ):
@@ -1418,17 +1429,20 @@ def send_task_completion_to_office_endpoint(
     if str(task.get("status") or "") != "done":
         raise HTTPException(status_code=400, detail="Aufgabe ist noch nicht erledigt.")
     prof = store.read_json("company_profile.json", {})
-    office = str(prof.get("officeEmail") or "").strip()
-    if not office:
-        raise HTTPException(status_code=400, detail="Keine Büro-E-Mail im Firmenprofil hinterlegt.")
+    body = await parse_send_office_body(request)
+    recipients = resolve_office_send_recipients(prof, body.toEmails)
     mail_config = _require_mail_config(user_id)
-    ok, simulated, message = send_task_completion_to_office(
-        task,
-        prof,
-        office,
-        mail_config=mail_config,
-        resolve_logo=_export_resolve_logo(store),
-    )
+
+    def _one(to_email: str) -> tuple[bool, bool, str]:
+        return send_task_completion_to_office(
+            task,
+            prof,
+            to_email,
+            mail_config=mail_config,
+            resolve_logo=_export_resolve_logo(store),
+        )
+
+    ok, simulated, message = fanout_office_send(_one, recipients)
     if not ok:
         raise HTTPException(status_code=500, detail=message or "Aufgabenabschluss konnte nicht gesendet werden.")
     return {"ok": True, "simulated": simulated, "message": message}
@@ -1473,9 +1487,10 @@ def export_task_completion_bundle_pdf(
 
 
 @app.post("/api/tasks/completion-bundle/send-office")
-def send_task_completion_bundle_to_office(
+async def send_task_completion_bundle_to_office(
     projectId: str,
     dueDate: str,
+    request: Request,
     user_id: str = Depends(require_company_owner),
     store: TenantStore = Depends(get_tenant_store),
 ):
@@ -1489,17 +1504,20 @@ def send_task_completion_bundle_to_office(
     )
     bundled = site_tasks.bundle_completion_task(tasks)
     prof = store.read_json("company_profile.json", {})
-    office = str(prof.get("officeEmail") or "").strip()
-    if not office:
-        raise HTTPException(status_code=400, detail="Keine Büro-E-Mail im Firmenprofil hinterlegt.")
+    body = await parse_send_office_body(request)
+    recipients = resolve_office_send_recipients(prof, body.toEmails)
     mail_config = _require_mail_config(user_id)
-    ok, simulated, message = send_task_completion_to_office(
-        bundled,
-        prof,
-        office,
-        mail_config=mail_config,
-        resolve_logo=_export_resolve_logo(store),
-    )
+
+    def _one(to_email: str) -> tuple[bool, bool, str]:
+        return send_task_completion_to_office(
+            bundled,
+            prof,
+            to_email,
+            mail_config=mail_config,
+            resolve_logo=_export_resolve_logo(store),
+        )
+
+    ok, simulated, message = fanout_office_send(_one, recipients)
     if not ok:
         raise HTTPException(status_code=500, detail=message or "Aufgabenabschluss konnte nicht gesendet werden.")
     return {"ok": True, "simulated": simulated, "message": message}
@@ -2154,6 +2172,13 @@ def post_company_profile(
     payload["defaultExportFormat"] = payload["defaultExportFormat"].strip()
     if not payload.get("defaultRecipientEmail", "").strip():
         payload["defaultRecipientEmail"] = payload["officeEmail"].strip()
+    if payload.get("extraOfficeEmails") is None:
+        payload["extraOfficeEmails"] = extra_office_emails_from_profile(existing)
+    else:
+        payload["extraOfficeEmails"] = normalize_extra_office_emails(
+            payload.get("extraOfficeEmails"),
+            primary=str(payload.get("officeEmail") or ""),
+        )
     if payload.get("includePhotosInPdf") is None:
         payload["includePhotosInPdf"] = bool(existing.get("includePhotosInPdf"))
     else:
@@ -4009,89 +4034,95 @@ class SendOfficeResponse(BaseModel):
 
 
 @app.post("/api/reports/{report_id}/send-office", response_model=SendOfficeResponse)
-def send_report_to_office_endpoint(
+async def send_report_to_office_endpoint(
     report_id: str,
+    request: Request,
     user_id: str = Depends(require_active_license),
     store: TenantStore = Depends(get_tenant_store_write),
 ) -> SendOfficeResponse:
     rep = _enrich_project_address_fields(store, _find_report_doc(store, report_id))
     prof = store.read_json("company_profile.json", {})
-    office = str(prof.get("officeEmail") or "").strip()
-    if not office:
-        raise HTTPException(
-            status_code=400,
-            detail="Keine Büro-E-Mail im Firmenprofil hinterlegt.",
-        )
+    body = await parse_send_office_body(request)
+    recipients = resolve_office_send_recipients(prof, body.toEmails)
 
     mail_config = _require_mail_config(user_id)
 
-    ok, simulated, message = send_report_to_office(
-        rep,
-        prof,
-        office,
-        mail_config=mail_config,
-        photos_upload_dir=store.uploads_dir("photos"),
-        resolve_logo=_export_resolve_logo(store),
-        resolve_signature=_export_resolve_signature(store),
-        resolve_photo=_export_resolve_photo(store),
-    )
+    def _one(to_email: str) -> tuple[bool, bool, str]:
+        return send_report_to_office(
+            rep,
+            prof,
+            to_email,
+            mail_config=mail_config,
+            photos_upload_dir=store.uploads_dir("photos"),
+            resolve_logo=_export_resolve_logo(store),
+            resolve_signature=_export_resolve_signature(store),
+            resolve_photo=_export_resolve_photo(store),
+        )
+
+    ok, simulated, message = fanout_office_send(_one, recipients)
     if not ok:
         raise HTTPException(status_code=500, detail=message or "Bericht konnte nicht gesendet werden.")
     return SendOfficeResponse(ok=True, simulated=simulated, message=message)
 
 
 @app.post("/api/projects/{project_id}/collective-report/send-office", response_model=SendOfficeResponse)
-def send_collective_to_office_endpoint(
+async def send_collective_to_office_endpoint(
     project_id: str,
+    request: Request,
     runId: str | None = None,
     user_id: str = Depends(require_active_license),
     store: TenantStore = Depends(get_tenant_store_write),
 ) -> SendOfficeResponse:
     payload = _build_collective(store, project_id, runId)
     prof = store.read_json("company_profile.json", {})
-    office = str(prof.get("officeEmail") or "").strip()
-    if not office:
-        raise HTTPException(status_code=400, detail="Keine Büro-E-Mail im Firmenprofil hinterlegt.")
+    body = await parse_send_office_body(request)
+    recipients = resolve_office_send_recipients(prof, body.toEmails)
 
     mail_config = _require_mail_config(user_id)
 
-    ok, simulated, message = send_collective_to_office(
-        payload,
-        prof,
-        office,
-        mail_config=mail_config,
-        photos_upload_dir=store.uploads_dir("photos"),
-        resolve_logo=_export_resolve_logo(store),
-        resolve_photo=_export_resolve_photo(store),
-        resolve_signature=_export_resolve_signature(store),
-    )
+    def _one(to_email: str) -> tuple[bool, bool, str]:
+        return send_collective_to_office(
+            payload,
+            prof,
+            to_email,
+            mail_config=mail_config,
+            photos_upload_dir=store.uploads_dir("photos"),
+            resolve_logo=_export_resolve_logo(store),
+            resolve_photo=_export_resolve_photo(store),
+            resolve_signature=_export_resolve_signature(store),
+        )
+
+    ok, simulated, message = fanout_office_send(_one, recipients)
     if not ok:
         raise HTTPException(status_code=500, detail=message or "Gesamtbericht konnte nicht gesendet werden.")
     return SendOfficeResponse(ok=True, simulated=simulated, message=message)
 
 
 @app.post("/api/projects/{project_id}/collective-protocol/send-office", response_model=SendOfficeResponse)
-def send_collective_protocol_to_office_endpoint(
+async def send_collective_protocol_to_office_endpoint(
     project_id: str,
+    request: Request,
     user_id: str = Depends(require_active_license),
     store: TenantStore = Depends(get_tenant_store_write),
 ) -> SendOfficeResponse:
     payload = _build_collective_protocol(store, project_id)
     prof = store.read_json("company_profile.json", {})
-    office = str(prof.get("officeEmail") or "").strip()
-    if not office:
-        raise HTTPException(status_code=400, detail="Keine Büro-E-Mail im Firmenprofil hinterlegt.")
+    body = await parse_send_office_body(request)
+    recipients = resolve_office_send_recipients(prof, body.toEmails)
 
     mail_config = _require_mail_config(user_id)
 
-    ok, simulated, message = send_collective_protocol_to_office(
-        payload,
-        prof,
-        office,
-        mail_config=mail_config,
-        resolve_logo=_export_resolve_logo(store),
-        resolve_signature=_export_resolve_signature(store),
-    )
+    def _one(to_email: str) -> tuple[bool, bool, str]:
+        return send_collective_protocol_to_office(
+            payload,
+            prof,
+            to_email,
+            mail_config=mail_config,
+            resolve_logo=_export_resolve_logo(store),
+            resolve_signature=_export_resolve_signature(store),
+        )
+
+    ok, simulated, message = fanout_office_send(_one, recipients)
     if not ok:
         raise HTTPException(status_code=500, detail=message or "Gesamtprotokoll konnte nicht gesendet werden.")
     return SendOfficeResponse(ok=True, simulated=simulated, message=message)
@@ -4302,8 +4333,8 @@ async def upload_protocol_photo(
     store: TenantStore = Depends(get_tenant_store_write),
 ):
     protocol = find_protocol(store, protocol_id)
-    if str(protocol.get("mode") or "") != "signed":
-        raise HTTPException(status_code=400, detail="Fotos sind nur bei Protokollen mit Unterschrift möglich.")
+    if str(protocol.get("mode") or "").strip().lower() not in PROTOCOL_MODES:
+        raise HTTPException(status_code=400, detail="Ungültiger Protokoll-Modus.")
     photos = protocol_photos_list(protocol)
     if len(photos) >= MAX_PHOTOS_PER_PROTOCOL:
         raise HTTPException(
@@ -4472,32 +4503,35 @@ def delete_protocol_signature(
 
 
 @app.post("/api/protocols/{protocol_id}/send-office", response_model=SendOfficeResponse)
-def send_protocol_to_office_endpoint(
+async def send_protocol_to_office_endpoint(
     protocol_id: str,
+    request: Request,
     user_id: str = Depends(require_active_license),
     store: TenantStore = Depends(get_tenant_store_write),
 ) -> SendOfficeResponse:
     protocol = _enrich_project_address_fields(store, find_protocol(store, protocol_id))
     prof = store.read_json("company_profile.json", {})
-    office = str(prof.get("officeEmail") or "").strip()
-    if not office:
-        raise HTTPException(status_code=400, detail="Keine Büro-E-Mail im Firmenprofil hinterlegt.")
+    body = await parse_send_office_body(request)
+    recipients = resolve_office_send_recipients(prof, body.toEmails)
 
     mail_config = _require_mail_config(user_id)
 
-    ok, simulated, message = send_protocol_to_office(
-        protocol,
-        prof,
-        office,
-        mail_config=mail_config,
-        resolve_logo=_export_resolve_logo(store),
-        resolve_signature=_export_resolve_signature(store),
-        photos_upload_dir=store.uploads_dir("photos"),
-    )
+    def _one(to_email: str) -> tuple[bool, bool, str]:
+        return send_protocol_to_office(
+            protocol,
+            prof,
+            to_email,
+            mail_config=mail_config,
+            resolve_logo=_export_resolve_logo(store),
+            resolve_signature=_export_resolve_signature(store),
+            photos_upload_dir=store.uploads_dir("photos"),
+        )
+
+    ok, simulated, message = fanout_office_send(_one, recipients)
     if not ok:
         raise HTTPException(status_code=500, detail=message or "Protokoll konnte nicht gesendet werden.")
     # Gedankensammlung: nach Versand Tages-Entwurf schließen (weitere Einträge → neuer Entwurf).
-    if is_thoughts_mode(str(protocol.get("mode") or "")):
+    if ok and is_thoughts_mode(str(protocol.get("mode") or "")):
         mark_protocol_office_sent(store, protocol_id)
     return SendOfficeResponse(ok=True, simulated=simulated, message=message)
 
@@ -4699,8 +4733,9 @@ def delete_delivery_note_photo(
 
 
 @app.post("/api/delivery-notes/{note_id}/send-office", response_model=SendOfficeResponse)
-def send_delivery_note_to_office_endpoint(
+async def send_delivery_note_to_office_endpoint(
     note_id: str,
+    request: Request,
     user_id: str = Depends(require_active_license),
     store: TenantStore = Depends(get_tenant_store_write),
 ) -> SendOfficeResponse:
@@ -4709,21 +4744,23 @@ def send_delivery_note_to_office_endpoint(
         raise HTTPException(status_code=400, detail="Mindestens eine Scan-Seite ist erforderlich.")
 
     prof = store.read_json("company_profile.json", {})
-    office = str(prof.get("officeEmail") or "").strip()
-    if not office:
-        raise HTTPException(status_code=400, detail="Keine Büro-E-Mail im Firmenprofil hinterlegt.")
+    body = await parse_send_office_body(request)
+    recipients = resolve_office_send_recipients(prof, body.toEmails)
 
     mail_config = _require_mail_config(user_id)
 
-    ok, simulated, message = send_delivery_note_to_office(
-        note,
-        prof,
-        office,
-        mail_config=mail_config,
-        resolve_logo=_export_resolve_logo(store),
-        resolve_photo=_export_resolve_photo(store),
-        photos_upload_dir=store.uploads_dir("photos"),
-    )
+    def _one(to_email: str) -> tuple[bool, bool, str]:
+        return send_delivery_note_to_office(
+            note,
+            prof,
+            to_email,
+            mail_config=mail_config,
+            resolve_logo=_export_resolve_logo(store),
+            resolve_photo=_export_resolve_photo(store),
+            photos_upload_dir=store.uploads_dir("photos"),
+        )
+
+    ok, simulated, message = fanout_office_send(_one, recipients)
     if not ok:
         raise HTTPException(status_code=500, detail=message or "Lieferschein konnte nicht gesendet werden.")
     return SendOfficeResponse(ok=True, simulated=simulated, message=message)

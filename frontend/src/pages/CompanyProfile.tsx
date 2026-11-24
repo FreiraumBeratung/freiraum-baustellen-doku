@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Settings, Shield, X } from 'lucide-react'
+import { ChevronDown, Plus, Settings, Shield, X } from 'lucide-react'
 import { api, changeOwnPassword, resolveBackendPublicUrl } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import { PasswordField } from '../components/PasswordField'
@@ -12,6 +12,7 @@ type CompanyProfile = {
   companyName: string
   contactPerson: string
   officeEmail: string
+  extraOfficeEmails: string[]
   phone: string
   address: string
   defaultExportFormat: string
@@ -44,6 +45,7 @@ export function CompanyProfilePage() {
   const [repeatPw, setRepeatPw] = useState('')
   const [loading, setLoading] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [pwOpen, setPwOpen] = useState(false)
   const settingsSnap = useRef<SettingsSlice | null>(null)
   const profRef = useRef(prof)
   profRef.current = prof
@@ -53,6 +55,7 @@ export function CompanyProfilePage() {
       .then((p) =>
         setProf({
           ...p,
+          extraOfficeEmails: Array.isArray(p.extraOfficeEmails) ? p.extraOfficeEmails : [],
           includePhotosInPdf: Boolean(p.includePhotosInPdf),
           protocolReminderEnabled: Boolean(p.protocolReminderEnabled),
           protocolReminderTime: p.protocolReminderTime || '21:00',
@@ -64,6 +67,7 @@ export function CompanyProfilePage() {
   useEffect(() => {
     if (params.get('passwort') !== '1' || !prof) return
     openSettings()
+    setPwOpen(true)
     setParams({}, { replace: true })
   }, [params, prof, setParams])
 
@@ -93,6 +97,7 @@ export function CompanyProfilePage() {
     }
     settingsSnap.current = null
     setSettingsOpen(false)
+    setPwOpen(false)
     setPwMsg('')
     setPwErr('')
     setCurrentPw('')
@@ -133,6 +138,7 @@ export function CompanyProfilePage() {
           companyName: current.companyName,
           contactPerson: current.contactPerson,
           officeEmail: current.officeEmail,
+          extraOfficeEmails: current.extraOfficeEmails,
           phone: current.phone,
           address: current.address,
           defaultExportFormat: current.defaultExportFormat,
@@ -144,6 +150,7 @@ export function CompanyProfilePage() {
       })
       setProf({
         ...next,
+        extraOfficeEmails: Array.isArray(next.extraOfficeEmails) ? next.extraOfficeEmails : [],
         includePhotosInPdf: Boolean(next.includePhotosInPdf),
         protocolReminderEnabled: Boolean(next.protocolReminderEnabled),
         protocolReminderTime: next.protocolReminderTime || '21:00',
@@ -219,6 +226,46 @@ export function CompanyProfilePage() {
               onChange={(e) => setProf({ ...prof, officeEmail: e.target.value })}
             />
           </label>
+          {(prof.extraOfficeEmails || []).map((addr, idx) => (
+            <div key={`extra-mail-${idx}`} className="flex items-center gap-2">
+              <input
+                className="mt-0 min-w-0 flex-1 rounded-[1rem] border border-white/[0.1] bg-black/55 px-3 py-3 text-white outline-none ring-1 ring-transparent focus:border-orange-500/55 focus:ring-orange-500/42"
+                type="email"
+                placeholder="Weitere Empfänger-Mail"
+                value={addr}
+                onChange={(e) => {
+                  const next = [...prof.extraOfficeEmails]
+                  next[idx] = e.target.value
+                  setProf({ ...prof, extraOfficeEmails: next })
+                }}
+              />
+              <button
+                type="button"
+                aria-label="Empfänger entfernen"
+                disabled={writeBlocked}
+                onClick={() =>
+                  setProf({
+                    ...prof,
+                    extraOfficeEmails: prof.extraOfficeEmails.filter((_, i) => i !== idx),
+                  })
+                }
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-black/45 text-zinc-400 ring-1 ring-white/[0.1] hover:text-red-300 disabled:opacity-40"
+              >
+                <X strokeWidth={2} className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+          ))}
+          {(prof.extraOfficeEmails || []).length < 5 ? (
+            <button
+              type="button"
+              disabled={writeBlocked}
+              onClick={() => setProf({ ...prof, extraOfficeEmails: [...prof.extraOfficeEmails, ''] })}
+              className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-orange-400 hover:underline disabled:opacity-40"
+            >
+              <Plus strokeWidth={2} className="h-4 w-4" aria-hidden />
+              Weitere Empfänger
+            </button>
+          ) : null}
           <label className="block">
             <span className="text-sm text-zinc-400">Telefonnummer</span>
             <input
@@ -352,7 +399,7 @@ export function CompanyProfilePage() {
               </button>
             </div>
 
-            <div className="space-y-3">
+            <div className="max-h-[min(70dvh,34rem)] space-y-3 overflow-y-auto overscroll-contain">
               <div className="rounded-2xl border border-white/[0.06] bg-black/40 px-3 py-3">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm text-zinc-300">Fotos in der Tagesbericht-PDF</span>
@@ -407,46 +454,74 @@ export function CompanyProfilePage() {
                 ) : null}
               </div>
 
-              <div className="rounded-2xl border border-white/[0.06] bg-black/40 px-3 py-3">
-                <p className="text-sm font-medium text-zinc-200">Passwort ändern</p>
-                <p className="mt-1 text-[0.72rem] leading-snug text-zinc-600">
-                  Aktuelles Passwort bestätigen, dann ein neues wählen und speichern.
-                </p>
-                <div className="mt-3 space-y-3">
-                  <PasswordField
-                    id="profile-current-password"
-                    label="Aktuelles Passwort"
-                    autoComplete="current-password"
-                    value={currentPw}
-                    onChange={(e) => setCurrentPw(e.target.value)}
-                    className="border-white/[0.1] bg-black/55"
+              <div className="rounded-2xl border border-white/[0.06] bg-black/40 px-3 py-2.5">
+                <button
+                  type="button"
+                  aria-expanded={pwOpen}
+                  onClick={() => {
+                    setPwOpen((open) => {
+                      if (open) {
+                        setPwErr('')
+                        setCurrentPw('')
+                        setNewPw('')
+                        setRepeatPw('')
+                      }
+                      return !open
+                    })
+                  }}
+                  className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
+                >
+                  <span className="text-sm text-zinc-300">Passwort ändern</span>
+                  <ChevronDown
+                    strokeWidth={2}
+                    className={`h-4 w-4 shrink-0 text-zinc-500 transition ${pwOpen ? 'rotate-180' : ''}`}
+                    aria-hidden
                   />
-                  <PasswordField
-                    id="profile-new-password"
-                    label="Neues Passwort"
-                    autoComplete="new-password"
-                    value={newPw}
-                    onChange={(e) => setNewPw(e.target.value)}
-                    className="border-white/[0.1] bg-black/55"
-                    minLength={8}
-                  />
-                  <PasswordField
-                    id="profile-repeat-password"
-                    label="Neues Passwort wiederholen"
-                    autoComplete="new-password"
-                    value={repeatPw}
-                    onChange={(e) => setRepeatPw(e.target.value)}
-                    className="border-white/[0.1] bg-black/55"
-                    minLength={8}
-                  />
-                </div>
-                {pwErr ? <p className="mt-2 text-sm text-red-400">{pwErr}</p> : null}
-                {pwMsg ? <p className="mt-2 text-sm text-orange-300">{pwMsg}</p> : null}
-                <div className="mt-3">
-                  <BigButton type="button" disabled={pwBusy || !currentPw || !newPw} onClick={() => void savePassword()}>
-                    {pwBusy ? '…' : 'Passwort speichern'}
-                  </BigButton>
-                </div>
+                </button>
+                {pwOpen ? (
+                  <div className="mt-1 border-t border-white/[0.06] pt-3">
+                    <p className="text-[0.72rem] leading-snug text-zinc-600">
+                      Aktuelles Passwort, dann ein neues.
+                    </p>
+                    <div className="mt-3 space-y-2.5">
+                      <PasswordField
+                        id="profile-current-password"
+                        label="Aktuelles Passwort"
+                        autoComplete="current-password"
+                        value={currentPw}
+                        onChange={(e) => setCurrentPw(e.target.value)}
+                        className="border-white/[0.1] bg-black/55"
+                      />
+                      <PasswordField
+                        id="profile-new-password"
+                        label="Neues Passwort"
+                        autoComplete="new-password"
+                        value={newPw}
+                        onChange={(e) => setNewPw(e.target.value)}
+                        className="border-white/[0.1] bg-black/55"
+                        minLength={8}
+                      />
+                      <PasswordField
+                        id="profile-repeat-password"
+                        label="Neues Passwort wiederholen"
+                        autoComplete="new-password"
+                        value={repeatPw}
+                        onChange={(e) => setRepeatPw(e.target.value)}
+                        className="border-white/[0.1] bg-black/55"
+                        minLength={8}
+                      />
+                    </div>
+                    {pwErr ? <p className="mt-2 text-sm text-red-400">{pwErr}</p> : null}
+                    {pwMsg ? <p className="mt-2 text-sm text-orange-300">{pwMsg}</p> : null}
+                    <div className="mt-3">
+                      <BigButton type="button" disabled={pwBusy || !currentPw || !newPw} onClick={() => void savePassword()}>
+                        {pwBusy ? '…' : 'Passwort speichern'}
+                      </BigButton>
+                    </div>
+                  </div>
+                ) : pwMsg ? (
+                  <p className="pb-1 text-[0.72rem] text-orange-300">{pwMsg}</p>
+                ) : null}
               </div>
             </div>
 

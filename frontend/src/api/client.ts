@@ -1056,6 +1056,12 @@ export async function deleteDeliveryNotePhoto(
   )
 }
 
+/** Send-Office: ohne Empfängerliste bleibt der bisherige Ein-Adress-Weg. */
+export function officeSendOptions(toEmails?: string[]): RequestInit {
+  if (!toEmails?.length) return { method: 'POST' }
+  return { method: 'POST', body: JSON.stringify({ toEmails }) }
+}
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const url = resolveApiUrl(path)
   const headers: Record<string, string> = {

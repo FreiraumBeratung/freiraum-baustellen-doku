@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { api, downloadExport } from '../api/client'
+import { api, downloadExport, officeSendOptions } from '../api/client'
+import { OfficeSendPicker } from '../components/OfficeSendPicker'
 import { ReportPhotosSection } from '../components/ReportPhotosSection'
 import { ReportSignaturesSection } from '../components/ReportSignaturesSection'
 import { BigButton, Card, PageTitle, ActionSignal } from '../components/ui'
@@ -113,7 +114,7 @@ export function ReportDetailPage() {
     }
   }
 
-  async function sendOffice() {
+  async function sendOffice(toEmails?: string[]) {
     if (!id) return
     setOfficeMsg('')
     setOfficeErr('')
@@ -121,7 +122,7 @@ export function ReportDetailPage() {
     try {
       const res = await api<{ ok: boolean; simulated: boolean; message: string }>(
         `/api/reports/${id}/send-office`,
-        { method: 'POST' },
+        officeSendOptions(toEmails),
       )
       const text = res.message?.trim()
       if (text) setOfficeMsg(text)
@@ -275,13 +276,14 @@ export function ReportDetailPage() {
         {officeMsg ? <ActionSignal>{officeMsg}</ActionSignal> : null}
         {officeErr ? <p className="text-sm text-red-400">{officeErr}</p> : null}
         {dlErr ? <p className="text-sm text-red-400">{dlErr}</p> : null}
-        <BigButton
-          type="button"
+        <OfficeSendPicker
           disabled={writeBlocked || officeBusy || dlBusy}
-          onClick={() => void sendOffice()}
+          onSend={(emails) => void sendOffice(emails)}
         >
-          {officeBusy ? '…' : 'Ans Büro senden'}
-        </BigButton>
+          <BigButton type="button" disabled={writeBlocked || officeBusy || dlBusy}>
+            {officeBusy ? '…' : 'Ans Büro senden'}
+          </BigButton>
+        </OfficeSendPicker>
         <BigButton
           type="button"
           variant="secondary"

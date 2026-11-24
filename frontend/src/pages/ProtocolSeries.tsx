@@ -5,10 +5,12 @@ import {
   deleteProtocol,
   downloadExport,
   listProtocols,
+  officeSendOptions,
   THOUGHTS_PROJECT_ID,
   THOUGHTS_PROJECT_NAME,
   type SiteProtocol,
 } from '../api/client'
+import { OfficeSendPicker } from '../components/OfficeSendPicker'
 import { BigButton, Card, PageTitle } from '../components/ui'
 import { useWriteBlocked } from '../hooks/useWriteBlocked'
 
@@ -95,7 +97,7 @@ export function ProtocolSeriesPage() {
     }
   }
 
-  async function sendCollective() {
+  async function sendCollective(toEmails?: string[]) {
     if (!projectId) return
     setOfficeMsg('')
     setOfficeErr('')
@@ -103,7 +105,7 @@ export function ProtocolSeriesPage() {
     try {
       const res = await api<{ ok: boolean; simulated: boolean; message: string }>(
         `/api/projects/${encodeURIComponent(projectId)}/collective-protocol/send-office`,
-        { method: 'POST' },
+        officeSendOptions(toEmails),
       )
       setOfficeMsg(res.message?.trim() || 'Gesamtprotokoll wurde ans Büro gesendet.')
     } catch (ex) {
@@ -151,14 +153,14 @@ export function ProtocolSeriesPage() {
             <BigButton type="button" disabled={dlBusy || officeBusy} onClick={() => void downloadCollective()}>
               {dlBusy ? '…' : 'Gesamtprotokoll PDF'}
             </BigButton>
-            <BigButton
-              variant="secondary"
-              type="button"
+            <OfficeSendPicker
               disabled={dlBusy || officeBusy || writeBlocked}
-              onClick={() => void sendCollective()}
+              onSend={(emails) => void sendCollective(emails)}
             >
-              {officeBusy ? '…' : 'Gesamt ans Büro'}
-            </BigButton>
+              <BigButton variant="secondary" type="button" disabled={dlBusy || officeBusy || writeBlocked}>
+                {officeBusy ? '…' : 'Gesamt ans Büro'}
+              </BigButton>
+            </OfficeSendPicker>
           </div>
           {officeMsg ? <p className="text-sm text-orange-300">{officeMsg}</p> : null}
           {officeErr ? <p className="text-sm text-red-400">{officeErr}</p> : null}
@@ -209,14 +211,24 @@ export function ProtocolSeriesPage() {
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">Schnellnotizen</h2>
           <div className="space-y-2">
             {quick.map((p) => (
-              <Card key={p.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm text-zinc-300">{formatDateDe(p.date)}</p>
-                  <p className="line-clamp-1 text-xs text-zinc-500">{previewText(p) || '—'}</p>
+              <Card key={p.id} className="px-4 py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm text-zinc-300">{formatDateDe(p.date)}</p>
+                    <p className="line-clamp-1 text-xs text-zinc-500">{previewText(p) || '—'}</p>
+                  </div>
+                  <Link to={`/protokolle/${p.id}`} className="shrink-0 text-xs font-semibold text-orange-400">
+                    Öffnen
+                  </Link>
                 </div>
-                <Link to={`/protokolle/${p.id}`} className="shrink-0 text-xs font-semibold text-orange-400">
-                  Öffnen
-                </Link>
+                <button
+                  type="button"
+                  disabled={writeBlocked}
+                  onClick={() => void confirmDelete(p)}
+                  className="mt-2 text-xs font-medium text-red-400/90 hover:text-red-300 disabled:opacity-40"
+                >
+                  Löschen
+                </button>
               </Card>
             ))}
           </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { api, downloadExport, type SiteProtocol } from '../api/client'
+import { api, deleteProtocol, downloadExport, officeSendOptions, type SiteProtocol } from '../api/client'
+import { OfficeSendPicker } from '../components/OfficeSendPicker'
 import { ReportPhotosSection } from '../components/ReportPhotosSection'
 import { ReportSignaturesSection } from '../components/ReportSignaturesSection'
 import { BigButton, Card, PageTitle } from '../components/ui'
@@ -52,6 +53,8 @@ export function ProtocolDetailPage() {
   const [officeBusy, setOfficeBusy] = useState(false)
   const [officeMsg, setOfficeMsg] = useState('')
   const [officeErr, setOfficeErr] = useState('')
+  const [delBusy, setDelBusy] = useState(false)
+  const [delErr, setDelErr] = useState('')
   const abschlussRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -95,7 +98,25 @@ export function ProtocolDetailPage() {
     }
   }
 
-  async function sendOffice() {
+  async function confirmDelete() {
+    if (!id || writeBlocked || delBusy) return
+    const ok = window.confirm('Protokoll wirklich löschen?')
+    if (!ok) return
+    setDelErr('')
+    setDelBusy(true)
+    try {
+      await deleteProtocol(id)
+      const back = p?.projectId
+        ? `/protokolle/baustelle/${encodeURIComponent(p.projectId)}`
+        : '/protokolle'
+      nav(back, { replace: true })
+    } catch {
+      setDelErr('Protokoll konnte nicht gelöscht werden.')
+      setDelBusy(false)
+    }
+  }
+
+  async function sendOffice(toEmails?: string[]) {
     if (!id) return
     setOfficeMsg('')
     setOfficeErr('')
@@ -103,7 +124,7 @@ export function ProtocolDetailPage() {
     try {
       const res = await api<{ ok: boolean; simulated: boolean; message: string }>(
         `/api/protocols/${id}/send-office`,
-        { method: 'POST' },
+        officeSendOptions(toEmails),
       )
       const text = res.message?.trim()
       if (text) setOfficeMsg(text)
@@ -164,17 +185,17 @@ export function ProtocolDetailPage() {
         <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-zinc-200">{body || '—'}</p>
       </Card>
 
-      {p.mode === 'signed' ? (
-        <div ref={abschlussRef} id="protokoll-abschluss" className="mt-4 scroll-mt-4">
-          <Card>
-            <ReportPhotosSection
-              reportId={null}
-              protocolId={id}
-              enabled
-              embedded
-              iosGalleryRedirect
-              initialOpen={Boolean(navState?.openPhotos || openPhotosFromQuery)}
-            />
+      <div ref={abschlussRef} id="protokoll-abschluss" className="mt-4 scroll-mt-4">
+        <Card>
+          <ReportPhotosSection
+            reportId={null}
+            protocolId={id}
+            enabled
+            embedded
+            iosGalleryRedirect
+            initialOpen={Boolean(navState?.openPhotos || openPhotosFromQuery)}
+          />
+          {p.mode === 'signed' ? (
             <ReportSignaturesSection
               reportId={null}
               protocolId={id}
@@ -184,9 +205,9 @@ export function ProtocolDetailPage() {
               partnerName={partnerName}
               initialOpen={Boolean(openSignaturesFromQuery)}
             />
-          </Card>
-        </div>
-      ) : null}
+          ) : null}
+        </Card>
+      </div>
 
       <div className="mt-6 space-y-3">
         {navState?.photoUploadOk || uploadedFromQuery ? (
@@ -195,15 +216,29 @@ export function ProtocolDetailPage() {
         {officeMsg ? <p className="text-center text-sm text-orange-300">{officeMsg}</p> : null}
         {officeErr ? <p className="text-center text-sm text-red-400">{officeErr}</p> : null}
         {dlErr ? <p className="text-center text-sm text-red-400">{dlErr}</p> : null}
-        <BigButton type="button" disabled={writeBlocked || officeBusy || dlBusy} onClick={() => void sendOffice()}>
-          {officeBusy ? '…' : 'Ans Büro senden'}
-        </BigButton>
-        <BigButton variant="secondary" type="button" disabled={dlBusy || officeBusy} onClick={() => void dlPdf()}>
+        {delErr ? <p className="text-center text-sm text-red-400">{delErr}</p> : null}
+        <OfficeSendPicker
+          disabled={writeBlocked || officeBusy || dlBusy || delBusy}
+          onSend={(emails) => void sendOffice(emails)}
+        >
+          <BigButton type="button" disabled={writeBlocked || officeBusy || dlBusy || delBusy}>
+            {officeBusy ? '…' : 'Ans Büro senden'}
+          </BigButton>
+        </OfficeSendPicker>
+        <BigButton variant="secondary" type="button" disabled={dlBusy || officeBusy || delBusy} onClick={() => void dlPdf()}>
           {dlBusy ? '…' : 'PDF herunterladen'}
         </BigButton>
-        <BigButton variant="secondary" type="button" onClick={() => nav('/protokolle')}>
+        <BigButton variant="secondary" type="button" disabled={delBusy} onClick={() => nav('/protokolle')}>
           Zur Liste
         </BigButton>
+        <button
+          type="button"
+          disabled={writeBlocked || delBusy || officeBusy || dlBusy}
+          onClick={() => void confirmDelete()}
+          className="w-full pt-1 text-center text-sm font-medium text-red-400/90 hover:text-red-300 disabled:opacity-40"
+        >
+          {delBusy ? '…' : 'Protokoll löschen'}
+        </button>
       </div>
     </div>
   )

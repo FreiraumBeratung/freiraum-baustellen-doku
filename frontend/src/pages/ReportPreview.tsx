@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, useEffect, useLayoutEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { api, downloadExport, resolveBackendPublicUrl } from '../api/client'
+import { api, downloadExport, officeSendOptions, resolveBackendPublicUrl } from '../api/client'
+import { OfficeSendPicker } from '../components/OfficeSendPicker'
 import { BigButton, Card, PageTitle, ActionSignal } from '../components/ui'
 import { BreakMinutesSelect } from '../components/BreakMinutesSelect'
 import { useWriteBlocked } from '../hooks/useWriteBlocked'
@@ -722,7 +723,7 @@ function ReportPreviewInner({
     }
   }
 
-  async function sendOffice() {
+  async function sendOffice(toEmails?: string[]) {
     if (!savedReportId) return
     setOfficeMsg('')
     setOfficeErr('')
@@ -730,7 +731,7 @@ function ReportPreviewInner({
     try {
       const res = await api<{ ok: boolean; simulated: boolean; message: string }>(
         `/api/reports/${savedReportId}/send-office`,
-        { method: 'POST' },
+        officeSendOptions(toEmails),
       )
       const text = res.message?.trim()
       if (text) setOfficeMsg(text)
@@ -1328,13 +1329,14 @@ function ReportPreviewInner({
 
         {savedReportId ? (
           <>
-            <BigButton
-              type="button"
+            <OfficeSendPicker
               disabled={writeBlocked || officeBusy || dlBusy}
-              onClick={() => void sendOffice()}
+              onSend={(emails) => void sendOffice(emails)}
             >
-              {officeBusy ? '…' : 'Ans Büro senden'}
-            </BigButton>
+              <BigButton type="button" disabled={writeBlocked || officeBusy || dlBusy}>
+                {officeBusy ? '…' : 'Ans Büro senden'}
+              </BigButton>
+            </OfficeSendPicker>
             <BigButton
               variant="secondary"
               type="button"

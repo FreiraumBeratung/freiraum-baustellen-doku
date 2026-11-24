@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MapPin } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
-import { api, downloadExport, uploadTaskHintPhoto } from '../api/client'
+import { api, downloadExport, officeSendOptions, uploadTaskHintPhoto } from '../api/client'
+import { OfficeSendPicker } from '../components/OfficeSendPicker'
 import { ReportPhotosSection } from '../components/ReportPhotosSection'
 import { TaskHintPhotos } from '../components/TaskHintPhotos'
 import { TaskSignatureSection } from '../components/TaskSignatureSection'
@@ -314,7 +315,7 @@ function TaskCard({
     }
   }
 
-  async function sendCompletionOffice() {
+  async function sendCompletionOffice(toEmails?: string[]) {
     if (writeBlocked || officeBusy) return
     setOfficeMsg('')
     setOfficeErr('')
@@ -322,7 +323,7 @@ function TaskCard({
     try {
       const res = await api<{ ok?: boolean; message?: string }>(
         `/api/tasks/${encodeURIComponent(t.id)}/completion/send-office`,
-        { method: 'POST' },
+        officeSendOptions(toEmails),
       )
       setOfficeMsg(res.message?.trim() || 'Aufgabenabschluss wurde ans Büro gesendet.')
     } catch (ex) {
@@ -540,14 +541,18 @@ function TaskCard({
               {pdfBusy ? '…' : 'PDF'}
             </button>
             {isCompanyOwner ? (
-              <button
-                type="button"
+              <OfficeSendPicker
                 disabled={writeBlocked || officeBusy}
-                onClick={() => void sendCompletionOffice()}
-                className="rounded-xl border border-orange-400/40 bg-orange-500/15 px-2.5 py-1.5 text-xs font-semibold text-orange-200 disabled:opacity-50"
+                onSend={(emails) => void sendCompletionOffice(emails)}
               >
-                {officeBusy ? '…' : 'Ans Büro senden'}
-              </button>
+                <button
+                  type="button"
+                  disabled={writeBlocked || officeBusy}
+                  className="rounded-xl border border-orange-400/40 bg-orange-500/15 px-2.5 py-1.5 text-xs font-semibold text-orange-200 disabled:opacity-50"
+                >
+                  {officeBusy ? '…' : 'Ans Büro senden'}
+                </button>
+              </OfficeSendPicker>
             ) : null}
           </div>
           {officeMsg ? <p className="text-xs text-emerald-400/90">{officeMsg}</p> : null}
@@ -608,15 +613,16 @@ function GroupDoneFooter({
     }
   }
 
-  async function sendOffice() {
+  async function sendOffice(toEmails?: string[]) {
     if (writeBlocked || officeBusy) return
     setOfficeMsg('')
     setOfficeErr('')
     setOfficeBusy(true)
     try {
-      const res = await api<{ message?: string }>(`/api/tasks/completion-bundle/send-office?${qs}`, {
-        method: 'POST',
-      })
+      const res = await api<{ message?: string }>(
+        `/api/tasks/completion-bundle/send-office?${qs}`,
+        officeSendOptions(toEmails),
+      )
       setOfficeMsg(res.message?.trim() || 'Aufgabenabschluss wurde ans Büro gesendet.')
     } catch (ex) {
       setOfficeErr(ex instanceof Error ? ex.message : 'Versand fehlgeschlagen.')
@@ -694,14 +700,18 @@ function GroupDoneFooter({
               {pdfBusy ? '…' : 'PDF'}
             </button>
             {isCompanyOwner ? (
-              <button
-                type="button"
+              <OfficeSendPicker
                 disabled={writeBlocked || officeBusy}
-                onClick={() => void sendOffice()}
-                className="rounded-xl border border-orange-400/40 bg-orange-500/15 px-2.5 py-1.5 text-xs font-semibold text-orange-200 disabled:opacity-50"
+                onSend={(emails) => void sendOffice(emails)}
               >
-                {officeBusy ? '…' : 'Ans Büro senden'}
-              </button>
+                <button
+                  type="button"
+                  disabled={writeBlocked || officeBusy}
+                  className="rounded-xl border border-orange-400/40 bg-orange-500/15 px-2.5 py-1.5 text-xs font-semibold text-orange-200 disabled:opacity-50"
+                >
+                  {officeBusy ? '…' : 'Ans Büro senden'}
+                </button>
+              </OfficeSendPicker>
             ) : null}
           </div>
           {officeMsg ? <p className="text-xs text-emerald-400/90">{officeMsg}</p> : null}

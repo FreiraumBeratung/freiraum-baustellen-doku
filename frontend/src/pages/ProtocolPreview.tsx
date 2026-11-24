@@ -4,9 +4,11 @@ import {
   api,
   createProtocol,
   downloadExport,
+  officeSendOptions,
   resolveBackendPublicUrl,
   type SiteProtocol,
 } from '../api/client'
+import { OfficeSendPicker } from '../components/OfficeSendPicker'
 import { BigButton, Card, PageTitle } from '../components/ui'
 import { ReportPhotosSection } from '../components/ReportPhotosSection'
 import { ReportSignaturesSection } from '../components/ReportSignaturesSection'
@@ -114,7 +116,7 @@ export function ProtocolPreviewPage() {
     }
   }
 
-  async function sendOffice() {
+  async function sendOffice(toEmails?: string[]) {
     if (!savedId) return
     setOfficeMsg('')
     setOfficeErr('')
@@ -122,7 +124,7 @@ export function ProtocolPreviewPage() {
     try {
       const res = await api<{ ok: boolean; simulated: boolean; message: string }>(
         `/api/protocols/${savedId}/send-office`,
-        { method: 'POST' },
+        officeSendOptions(toEmails),
       )
       const text = res.message?.trim()
       if (text) setOfficeMsg(text)
@@ -241,7 +243,7 @@ export function ProtocolPreviewPage() {
           )}
         </section>
 
-        {savedId && mode === 'signed' ? (
+        {savedId ? (
           <>
             <ReportPhotosSection
               reportId={null}
@@ -250,13 +252,15 @@ export function ProtocolPreviewPage() {
               iosGalleryRedirect
               onUploadComplete={() => setPageWakeKey((k) => k + 1)}
             />
-            <ReportSignaturesSection
-              reportId={null}
-              protocolId={savedId}
-              enabled
-              entrepreneurName={entrepreneurName}
-              partnerName={partnerName}
-            />
+            {mode === 'signed' ? (
+              <ReportSignaturesSection
+                reportId={null}
+                protocolId={savedId}
+                enabled
+                entrepreneurName={entrepreneurName}
+                partnerName={partnerName}
+              />
+            ) : null}
           </>
         ) : null}
 
@@ -308,18 +312,22 @@ export function ProtocolPreviewPage() {
               </BigButton>
             ) : null}
 
-            <BigButton
-              type="button"
-              variant={isThoughts && !savedProtocol?.officeSentAt ? 'secondary' : undefined}
+            <OfficeSendPicker
               disabled={writeBlocked || officeBusy || dlBusy || Boolean(isThoughts && savedProtocol?.officeSentAt)}
-              onClick={() => void sendOffice()}
+              onSend={(emails) => void sendOffice(emails)}
             >
-              {officeBusy
-                ? '…'
-                : isThoughts && savedProtocol?.officeSentAt
-                  ? 'Bereits ans Büro gesendet'
-                  : 'Ans Büro senden'}
-            </BigButton>
+              <BigButton
+                type="button"
+                variant={isThoughts && !savedProtocol?.officeSentAt ? 'secondary' : undefined}
+                disabled={writeBlocked || officeBusy || dlBusy || Boolean(isThoughts && savedProtocol?.officeSentAt)}
+              >
+                {officeBusy
+                  ? '…'
+                  : isThoughts && savedProtocol?.officeSentAt
+                    ? 'Bereits ans Büro gesendet'
+                    : 'Ans Büro senden'}
+              </BigButton>
+            </OfficeSendPicker>
 
             <div className="overflow-hidden rounded-2xl ring-1 ring-white/[0.08]">
               <button

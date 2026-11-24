@@ -4,6 +4,7 @@ export type CompanyProfileResponse = {
   companyName?: string
   contactPerson?: string
   officeEmail?: string
+  extraOfficeEmails?: string[]
   phone?: string
   address?: string
   defaultExportFormat?: string
