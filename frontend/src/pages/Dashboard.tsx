@@ -64,6 +64,7 @@ const allTiles: Tile[] = [
   { to: '/urlaub', title: 'Urlaub', emoji: '☀️' },
   { to: '/baustellen', title: 'Baustellen', emoji: '🏗️' },
   { to: '/mitarbeiter', title: 'Mitarbeiter', emoji: '👷' },
+  { to: '/fuhrpark', title: 'Fuhrpark', emoji: '🚜' },
   { to: '/profil', title: 'Firmenprofil', emoji: '⚙️' },
 ]
 

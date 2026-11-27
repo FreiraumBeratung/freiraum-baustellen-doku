@@ -53,6 +53,7 @@ from app.services.delivery_note import (
     remove_delivery_note,
     save_delivery_note_photos,
 )
+from app.services import fleet as fleet_svc
 from app.services.office_recipients import (
     extra_office_emails_from_profile,
     fanout_office_send,
@@ -747,6 +748,21 @@ class EmployeePatch(BaseModel):
     active: bool | None = None
     hoursBalanceStart: float | None = None
     hoursBalanceStartDate: str | None = None
+
+
+class FleetCreateBody(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    kind: str = Field(default="maschine", pattern="^(auto|maschine)$")
+    plate: str = Field(default="", max_length=20)
+    details: str = Field(default="", max_length=500)
+
+
+class FleetPatchBody(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    kind: str | None = Field(default=None, pattern="^(auto|maschine)$")
+    plate: str | None = Field(default=None, max_length=20)
+    details: str | None = Field(default=None, max_length=500)
+    active: bool | None = None
 
 
 class LeaveAllowanceBody(BaseModel):
@@ -2458,6 +2474,52 @@ def delete_employee(
     if worker:
         users = [u for u in users if str(u.get("id") or "") != str(worker.get("id") or "")]
         save_users(users)
+    return {"ok": True}
+
+
+@app.get("/api/fleet")
+def list_fleet(
+    _user_id: str = Depends(require_active_license),
+    store: TenantStore = Depends(get_tenant_store),
+):
+    items = [fleet_svc.public_fleet_item(x) for x in fleet_svc.read_fleet(store)]
+    return {"items": items}
+
+
+@app.post("/api/fleet")
+def create_fleet_item(
+    body: FleetCreateBody,
+    _owner_id: str = Depends(require_company_owner),
+    store: TenantStore = Depends(get_tenant_store_write),
+):
+    item = fleet_svc.create_fleet_item(
+        store,
+        name=body.name,
+        kind=body.kind,
+        plate=body.plate,
+        details=body.details,
+    )
+    return fleet_svc.public_fleet_item(item)
+
+
+@app.patch("/api/fleet/{item_id}")
+def patch_fleet_item(
+    item_id: str,
+    body: FleetPatchBody,
+    _owner_id: str = Depends(require_company_owner),
+    store: TenantStore = Depends(get_tenant_store_write),
+):
+    item = fleet_svc.patch_fleet_item(store, item_id, body.model_dump(exclude_unset=True))
+    return fleet_svc.public_fleet_item(item)
+
+
+@app.delete("/api/fleet/{item_id}")
+def delete_fleet_item(
+    item_id: str,
+    _owner_id: str = Depends(require_company_owner),
+    store: TenantStore = Depends(get_tenant_store_write),
+):
+    fleet_svc.remove_fleet_item(store, item_id)
     return {"ok": True}
 
 

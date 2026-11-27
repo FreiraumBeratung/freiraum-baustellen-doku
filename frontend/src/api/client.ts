@@ -757,6 +757,51 @@ export async function deleteProtocol(protocolId: string): Promise<{ ok: boolean 
   return api<{ ok: boolean }>(`/api/protocols/${encodeURIComponent(protocolId)}`, { method: 'DELETE' })
 }
 
+export type FleetKind = 'auto' | 'maschine'
+
+export type FleetItem = {
+  id: string
+  name: string
+  kind: FleetKind
+  plate: string
+  details: string
+  active: boolean
+  label: string
+}
+
+export async function listFleet(): Promise<{ items: FleetItem[] }> {
+  return api<{ items: FleetItem[] }>('/api/fleet')
+}
+
+export async function createFleetItem(body: {
+  name: string
+  kind: FleetKind
+  plate?: string
+  details?: string
+}): Promise<FleetItem> {
+  return api<FleetItem>('/api/fleet', { method: 'POST', body: JSON.stringify(body) })
+}
+
+export async function patchFleetItem(
+  itemId: string,
+  body: {
+    name?: string
+    kind?: FleetKind
+    plate?: string
+    details?: string
+    active?: boolean
+  },
+): Promise<FleetItem> {
+  return api<FleetItem>(`/api/fleet/${encodeURIComponent(itemId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+export async function deleteFleetItem(itemId: string): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>(`/api/fleet/${encodeURIComponent(itemId)}`, { method: 'DELETE' })
+}
+
 export async function listProtocolPhotos(protocolId: string): Promise<ReportPhotosResponse> {
   return api<ReportPhotosResponse>(`/api/protocols/${encodeURIComponent(protocolId)}/photos`)
 }

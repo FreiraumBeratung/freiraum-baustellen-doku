@@ -1,6 +1,13 @@
 import { useMemo, useRef, useState, useEffect, useLayoutEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { api, downloadExport, officeSendOptions, resolveBackendPublicUrl } from '../api/client'
+import {
+  api,
+  downloadExport,
+  listFleet,
+  officeSendOptions,
+  resolveBackendPublicUrl,
+  type FleetItem,
+} from '../api/client'
 import { OfficeSendPicker } from '../components/OfficeSendPicker'
 import { BigButton, Card, PageTitle, ActionSignal } from '../components/ui'
 import { BreakMinutesSelect } from '../components/BreakMinutesSelect'
@@ -445,6 +452,74 @@ function MaterialSuggestionsSection({
   )
 }
 
+function FleetPickQuiet({
+  disabled,
+  selectedLabels,
+  onPick,
+}: {
+  disabled: boolean
+  selectedLabels: string[]
+  onPick: (label: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [items, setItems] = useState<FleetItem[]>([])
+  const [loaded, setLoaded] = useState(false)
+
+  useEffect(() => {
+    if (!open || loaded || disabled) return
+    listFleet()
+      .then((r) => setItems((r.items || []).filter((x) => x.active !== false)))
+      .catch(() => setItems([]))
+      .finally(() => setLoaded(true))
+  }, [open, loaded, disabled])
+
+  const taken = new Set(selectedLabels.map((x) => x.trim().toLowerCase()).filter(Boolean))
+
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        disabled={disabled}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex min-h-10 w-full items-center justify-between gap-2 text-left text-xs font-medium text-zinc-500 hover:text-zinc-300 disabled:opacity-40"
+      >
+        <span>Aus Fuhrpark übernehmen</span>
+        <span className="text-zinc-600" aria-hidden>
+          {open ? '▲' : '▼'}
+        </span>
+      </button>
+      {open ? (
+        <div className="mt-2 space-y-1.5">
+          {items.length ? (
+            items.map((item) => {
+              const already = taken.has(item.label.trim().toLowerCase())
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={disabled || already}
+                  onClick={() => onPick(item.label)}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl bg-black/35 px-3 py-2 text-left text-sm text-zinc-300 ring-1 ring-white/[0.06] transition hover:bg-black/50 disabled:opacity-40"
+                >
+                  <span className="min-w-0 truncate">{item.label}</span>
+                  <span className="shrink-0 text-[0.7rem] text-zinc-500">
+                    {already ? 'übernommen' : item.kind === 'auto' ? 'Auto' : 'Maschine'}
+                  </span>
+                </button>
+              )
+            })
+          ) : (
+            <p className="text-xs text-zinc-600">
+              {loaded ? 'Keine aktiven Einträge im Fuhrpark.' : 'Laden…'}
+            </p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function MachineHoursSection({
   items,
   suggestions,
@@ -478,6 +553,15 @@ function MachineHoursSection({
     <section>
       <h3 className="text-sm font-semibold uppercase tracking-wide text-orange-400">Maschinenstunden</h3>
       <p className="mt-2 text-xs text-zinc-500">Optional für Kalkulation: Stunden je Maschine erfassen.</p>
+      <FleetPickQuiet
+        disabled={disabled}
+        selectedLabels={items}
+        onPick={(label) => {
+          const exists = items.some((x) => x.trim().toLowerCase() === label.trim().toLowerCase())
+          if (exists) return
+          onChange([...items, label])
+        }}
+      />
       {visibleSuggestions.length > 0 ? (
         <div className="mt-3 space-y-2">
           {visibleSuggestions.map((suggestion) => (

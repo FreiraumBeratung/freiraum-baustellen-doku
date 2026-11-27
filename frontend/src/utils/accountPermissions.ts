@@ -129,6 +129,8 @@ export function tilePermission(path: string): AppPermission | null {
       return 'projects'
     case '/mitarbeiter':
       return 'employees'
+    case '/fuhrpark':
+      return 'company_profile'
     case '/profil':
       return 'company_profile'
     default:

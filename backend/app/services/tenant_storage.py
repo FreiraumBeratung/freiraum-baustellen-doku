@@ -25,6 +25,7 @@ LEGACY_BACKUP_DIR = DATA_DIR / "legacy_pre_m1_backup"
 TENANT_JSON_FILES = (
     "company_profile.json",
     "employees.json",
+    "fleet.json",
     "projects.json",
     "reports.json",
     "protocols.json",

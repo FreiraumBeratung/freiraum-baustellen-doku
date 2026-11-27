@@ -12,6 +12,7 @@ import { OnboardingPage } from './pages/Onboarding'
 import { DashboardPage } from './pages/Dashboard'
 import { CompanyProfilePage } from './pages/CompanyProfile'
 import { EmployeesPage } from './pages/Employees'
+import { FleetPage } from './pages/Fleet'
 import { ProjectsPage } from './pages/Projects'
 import { ReportNewPage } from './pages/ReportNew'
 import { ReportPreviewPage } from './pages/ReportPreview'
@@ -95,6 +96,14 @@ export default function App() {
               element={
                 <RequirePermission permission="employees">
                   <EmployeesPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/fuhrpark"
+              element={
+                <RequirePermission permission="company_profile">
+                  <FleetPage />
                 </RequirePermission>
               }
             />
