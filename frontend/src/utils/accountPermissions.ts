@@ -12,6 +12,7 @@ export type AppPermission =
   | 'time_accounts'
   | 'delivery_notes'
   | 'employees'
+  | 'fleet'
   | 'company_profile'
   | 'admin'
 
@@ -31,6 +32,7 @@ export const FIRM_MODULE_KEYS = [
   'leave',
   'projects',
   'employees',
+  'fleet',
   'delivery_notes',
 ] as const
 
@@ -46,6 +48,7 @@ export const FIRM_MODULE_OPTIONS: { key: FirmModuleKey; label: string }[] = [
   { key: 'leave', label: 'Urlaub' },
   { key: 'projects', label: 'Baustellen' },
   { key: 'employees', label: 'Mitarbeiter' },
+  { key: 'fleet', label: 'Fuhrpark' },
   { key: 'delivery_notes', label: 'Lieferschein' },
 ]
 
@@ -82,6 +85,7 @@ const OWNER_ALL: AppPermission[] = [
   'time_accounts',
   'delivery_notes',
   'employees',
+  'fleet',
   'company_profile',
   'admin',
 ]
@@ -130,7 +134,7 @@ export function tilePermission(path: string): AppPermission | null {
     case '/mitarbeiter':
       return 'employees'
     case '/fuhrpark':
-      return 'company_profile'
+      return 'fleet'
     case '/profil':
       return 'company_profile'
     default:

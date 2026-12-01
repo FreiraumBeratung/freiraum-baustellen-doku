@@ -109,6 +109,7 @@ sess = client.get("/api/auth/session", headers=firm_hdrs)
 _expect(sess.status_code == 200, f"session: {sess.text}")
 _expect(sess.json().get("firmModules", {}).get("leave") is True, "session leave on")
 _expect(sess.json().get("firmModules", {}).get("delivery_notes") is False, "session lieferschein off")
+_expect(sess.json().get("firmModules", {}).get("fleet") is True, "session fleet default on")
 
 # Default: Urlaub geht, Lieferschein API zu
 leave_ok = client.get("/api/leave", headers=firm_hdrs)
@@ -172,5 +173,29 @@ worker_patch = client.patch(
     json={"firmModules": {"leave": False}},
 )
 _expect(worker_patch.status_code == 404, f"worker modules: {worker_patch.text}")
+
+# Fuhrpark: Standard an, Schalter aus sperrt API für Chef und Team
+fleet_ok = client.get("/api/fleet", headers=firm_hdrs)
+_expect(fleet_ok.status_code == 200, f"fleet default: {fleet_ok.text}")
+fleet_worker_ok = client.get("/api/fleet", headers=worker_hdrs)
+_expect(fleet_worker_ok.status_code == 200, "worker reads fleet while module on")
+fleet_off = client.patch(
+    f"/api/admin/users/{firm_id}/modules",
+    headers=admin_hdrs,
+    json={"firmModules": {"fleet": False}},
+)
+_expect(fleet_off.status_code == 200, f"fleet off patch: {fleet_off.text}")
+_expect((fleet_off.json().get("user") or {}).get("firmModules", {}).get("fleet") is False, "fleet now off")
+_expect((fleet_off.json().get("user") or {}).get("firmModules", {}).get("leave") is True, "leave stays on")
+fleet_denied = client.get("/api/fleet", headers=firm_hdrs)
+_expect(fleet_denied.status_code == 403, f"fleet after off: {fleet_denied.text}")
+fleet_worker_denied = client.get("/api/fleet", headers=worker_hdrs)
+_expect(fleet_worker_denied.status_code == 403, "worker cannot override fleet off")
+fleet_write_off = client.post(
+    "/api/fleet",
+    headers=firm_hdrs,
+    json={"name": "Bagger", "kind": "maschine"},
+)
+_expect(fleet_write_off.status_code == 403, f"fleet write after off: {fleet_write_off.text}")
 
 print("FIRM-MODULES-SMOKE: OK")

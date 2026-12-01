@@ -20,6 +20,7 @@ type CompanyProfile = {
   includePhotosInPdf: boolean
   protocolReminderEnabled: boolean
   protocolReminderTime: string
+  returnHomeAfterOfficeSend: boolean
   logoUrl: string | null
 }
 
@@ -27,6 +28,7 @@ type SettingsSlice = {
   includePhotosInPdf: boolean
   protocolReminderEnabled: boolean
   protocolReminderTime: string
+  returnHomeAfterOfficeSend: boolean
 }
 
 export function CompanyProfilePage() {
@@ -59,6 +61,7 @@ export function CompanyProfilePage() {
           includePhotosInPdf: Boolean(p.includePhotosInPdf),
           protocolReminderEnabled: Boolean(p.protocolReminderEnabled),
           protocolReminderTime: p.protocolReminderTime || '21:00',
+          returnHomeAfterOfficeSend: Boolean(p.returnHomeAfterOfficeSend),
         }),
       )
       .finally(() => setLoading(false))
@@ -86,6 +89,7 @@ export function CompanyProfilePage() {
       includePhotosInPdf: Boolean(prof.includePhotosInPdf),
       protocolReminderEnabled: Boolean(prof.protocolReminderEnabled),
       protocolReminderTime: prof.protocolReminderTime || '21:00',
+      returnHomeAfterOfficeSend: Boolean(prof.returnHomeAfterOfficeSend),
     }
     setSettingsOpen(true)
   }
@@ -146,6 +150,7 @@ export function CompanyProfilePage() {
           includePhotosInPdf: Boolean(current.includePhotosInPdf),
           protocolReminderEnabled: Boolean(current.protocolReminderEnabled),
           protocolReminderTime: current.protocolReminderTime || '21:00',
+          returnHomeAfterOfficeSend: Boolean(current.returnHomeAfterOfficeSend),
         }),
       })
       setProf({
@@ -154,6 +159,7 @@ export function CompanyProfilePage() {
         includePhotosInPdf: Boolean(next.includePhotosInPdf),
         protocolReminderEnabled: Boolean(next.protocolReminderEnabled),
         protocolReminderTime: next.protocolReminderTime || '21:00',
+        returnHomeAfterOfficeSend: Boolean(next.returnHomeAfterOfficeSend),
       })
       setMsg('Gespeichert.')
       return true
@@ -452,6 +458,25 @@ export function CompanyProfilePage() {
                     />
                   </label>
                 ) : null}
+              </div>
+
+              <div className="rounded-2xl border border-white/[0.06] bg-black/40 px-3 py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm text-zinc-300">Nach dem Versand zum Home</span>
+                  <Switch
+                    checked={Boolean(prof.returnHomeAfterOfficeSend)}
+                    onChange={(next) =>
+                      setProf((p) => (p ? { ...p, returnHomeAfterOfficeSend: next } : p))
+                    }
+                    disabled={writeBlocked}
+                    label="Nach dem Versand zum Home"
+                  />
+                </div>
+                <p className="mt-2 text-[0.72rem] leading-snug text-zinc-600">
+                  {prof.returnHomeAfterOfficeSend
+                    ? 'An: nach erfolgreichem Büro-Versand von Bericht oder Protokoll kurz bestätigen, dann Home. Nach dem Speichern erscheint Fertig. Speichern selbst bleibt der Zwischenstand.'
+                    : 'Aus: nach Speichern und Senden bleibt man in der Maske, wie bisher.'}
+                </p>
               </div>
 
               <div className="rounded-2xl border border-white/[0.06] bg-black/40 px-3 py-2.5">

@@ -19,6 +19,7 @@ FIRM_MODULE_KEYS = (
     "leave",
     "projects",
     "employees",
+    "fleet",
     "delivery_notes",
 )
 

@@ -9,7 +9,9 @@ import {
   type SiteProtocol,
 } from '../api/client'
 import { OfficeSendPicker } from '../components/OfficeSendPicker'
+import { OfficeSentHomeBanner } from '../components/OfficeSentHomeBanner'
 import { BigButton, Card, PageTitle } from '../components/ui'
+import { useOfficeSendFollowup } from '../hooks/useOfficeSendFollowup'
 import { ReportPhotosSection } from '../components/ReportPhotosSection'
 import { ReportSignaturesSection } from '../components/ReportSignaturesSection'
 import { useWriteBlocked } from '../hooks/useWriteBlocked'
@@ -32,6 +34,7 @@ export function ProtocolPreviewPage() {
   const [companyName, setCompanyName] = useState('')
   const [contactPerson, setContactPerson] = useState('')
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
+  const [returnHomeAfterOfficeSend, setReturnHomeAfterOfficeSend] = useState(false)
   const [draftText, setDraftText] = useState('')
   const [savedProtocol, setSavedProtocol] = useState<SiteProtocol | null>(null)
   const [saveBusy, setSaveBusy] = useState(false)
@@ -46,6 +49,8 @@ export function ProtocolPreviewPage() {
   const [pageWakeKey, setPageWakeKey] = useState(0)
 
   const savedId = savedProtocol?.id ?? null
+  const { sentOnce, goingHome, beginSend, endSend, markSent, goHomeNow } =
+    useOfficeSendFollowup(returnHomeAfterOfficeSend)
   const mode = st?.mode ?? 'quick'
   const modeTitle =
     mode === 'signed' ? 'Begehungsprotokoll' : mode === 'thoughts' ? 'Gedankensammlung' : 'Schnellnotiz'
@@ -59,11 +64,17 @@ export function ProtocolPreviewPage() {
       return
     }
     setDraftText((st.polishedText || st.rawText).trim())
-    api<{ companyName: string; contactPerson?: string; logoUrl: string | null }>('/api/company-profile')
+    api<{
+      companyName: string
+      contactPerson?: string
+      logoUrl: string | null
+      returnHomeAfterOfficeSend?: boolean
+    }>('/api/company-profile')
       .then((p) => {
         setCompanyName(p.companyName?.trim() || 'Ihre Firma')
         setContactPerson(p.contactPerson?.trim() || '')
         setLogoUrl(p.logoUrl)
+        setReturnHomeAfterOfficeSend(Boolean(p.returnHomeAfterOfficeSend))
       })
       .catch(() => setCompanyName('Ihre Firma'))
   }, [st, nav])
@@ -118,6 +129,7 @@ export function ProtocolPreviewPage() {
 
   async function sendOffice(toEmails?: string[]) {
     if (!savedId) return
+    if (!beginSend()) return
     setOfficeMsg('')
     setOfficeErr('')
     setOfficeBusy(true)
@@ -139,9 +151,11 @@ export function ProtocolPreviewPage() {
           prev ? { ...prev, officeSentAt: new Date().toISOString() } : prev,
         )
       }
+      markSent()
     } catch (ex) {
       setOfficeErr(ex instanceof Error ? ex.message : 'Protokoll konnte nicht gesendet werden.')
     } finally {
+      endSend()
       setOfficeBusy(false)
     }
   }
@@ -292,10 +306,14 @@ export function ProtocolPreviewPage() {
 
         {saveErr ? <p className="text-center text-sm text-red-400">{saveErr}</p> : null}
         {saveMsg ? <p className="text-center text-sm text-emerald-400/90">{saveMsg}</p> : null}
-        {officeMsg ? <p className="text-center text-sm text-orange-300">{officeMsg}</p> : null}
+        {goingHome ? (
+          <OfficeSentHomeBanner message={officeMsg} />
+        ) : officeMsg ? (
+          <p className="text-center text-sm text-orange-300">{officeMsg}</p>
+        ) : null}
         {officeErr ? <p className="text-center text-sm text-red-400">{officeErr}</p> : null}
 
-        {savedId ? (
+        {savedId && !goingHome ? (
           <>
             {isThoughts && !savedProtocol?.officeSentAt ? (
               <BigButton
@@ -312,22 +330,38 @@ export function ProtocolPreviewPage() {
               </BigButton>
             ) : null}
 
-            <OfficeSendPicker
-              disabled={writeBlocked || officeBusy || dlBusy || Boolean(isThoughts && savedProtocol?.officeSentAt)}
-              onSend={(emails) => void sendOffice(emails)}
-            >
-              <BigButton
-                type="button"
-                variant={isThoughts && !savedProtocol?.officeSentAt ? 'secondary' : undefined}
-                disabled={writeBlocked || officeBusy || dlBusy || Boolean(isThoughts && savedProtocol?.officeSentAt)}
-              >
-                {officeBusy
-                  ? '…'
-                  : isThoughts && savedProtocol?.officeSentAt
-                    ? 'Bereits ans Büro gesendet'
-                    : 'Ans Büro senden'}
+            {isThoughts && savedProtocol?.officeSentAt ? (
+              <BigButton type="button" disabled>
+                Bereits ans Büro gesendet
               </BigButton>
-            </OfficeSendPicker>
+            ) : sentOnce ? (
+              <OfficeSendPicker
+                disabled={writeBlocked || officeBusy || dlBusy}
+                onSend={(emails) => void sendOffice(emails)}
+              >
+                <BigButton variant="secondary" type="button" disabled={writeBlocked || officeBusy || dlBusy}>
+                  {officeBusy ? '…' : 'Erneut senden'}
+                </BigButton>
+              </OfficeSendPicker>
+            ) : (
+              <OfficeSendPicker
+                disabled={writeBlocked || officeBusy || dlBusy}
+                onSend={(emails) => void sendOffice(emails)}
+              >
+                <BigButton
+                  type="button"
+                  variant={isThoughts ? 'secondary' : undefined}
+                  disabled={writeBlocked || officeBusy || dlBusy}
+                >
+                  {officeBusy ? '…' : 'Ans Büro senden'}
+                </BigButton>
+              </OfficeSendPicker>
+            )}
+            {returnHomeAfterOfficeSend ? (
+              <BigButton variant="secondary" type="button" disabled={writeBlocked} onClick={goHomeNow}>
+                Fertig
+              </BigButton>
+            ) : null}
 
             <div className="overflow-hidden rounded-2xl ring-1 ring-white/[0.08]">
               <button

@@ -12,6 +12,7 @@ export type CompanyProfileResponse = {
   includePhotosInPdf?: boolean
   protocolReminderEnabled?: boolean
   protocolReminderTime?: string
+  returnHomeAfterOfficeSend?: boolean
   logoUrl?: string | null
 }
 

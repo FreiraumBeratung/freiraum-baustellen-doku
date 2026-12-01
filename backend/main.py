@@ -678,6 +678,7 @@ def _normalize_company_profile(prof: dict[str, Any]) -> dict[str, Any]:
         "includePhotosInPdf": bool(prof.get("includePhotosInPdf")),
         "protocolReminderEnabled": bool(prof.get("protocolReminderEnabled")),
         "protocolReminderTime": normalize_reminder_hhmm(prof.get("protocolReminderTime")) or "21:00",
+        "returnHomeAfterOfficeSend": bool(prof.get("returnHomeAfterOfficeSend")),
     }
 
 
@@ -714,6 +715,7 @@ class CompanyProfileBody(BaseModel):
     includePhotosInPdf: bool | None = None
     protocolReminderEnabled: bool | None = None
     protocolReminderTime: str | None = None
+    returnHomeAfterOfficeSend: bool | None = None
 
 
 def _validate_company_profile_body(body: CompanyProfileBody) -> None:
@@ -2210,6 +2212,10 @@ def post_company_profile(
         if not stamp:
             raise HTTPException(status_code=400, detail="Ungültige Erinnerungsuhrzeit (HH:MM)")
         payload["protocolReminderTime"] = stamp
+    if payload.get("returnHomeAfterOfficeSend") is None:
+        payload["returnHomeAfterOfficeSend"] = bool(existing.get("returnHomeAfterOfficeSend"))
+    else:
+        payload["returnHomeAfterOfficeSend"] = bool(payload["returnHomeAfterOfficeSend"])
     merged = {**existing, **payload}
     # logoFilename kommt nicht aus dem Profil-Formular (separater Upload-Endpoint).
     # Bestehenden Dateinamen bewahren, damit ein vorher hochgeladenes Logo nicht verloren geht.
@@ -2480,6 +2486,7 @@ def delete_employee(
 @app.get("/api/fleet")
 def list_fleet(
     _user_id: str = Depends(require_active_license),
+    _mod: str = Depends(require_firm_module("fleet")),
     store: TenantStore = Depends(get_tenant_store),
 ):
     items = [fleet_svc.public_fleet_item(x) for x in fleet_svc.read_fleet(store)]
@@ -2490,6 +2497,7 @@ def list_fleet(
 def create_fleet_item(
     body: FleetCreateBody,
     _owner_id: str = Depends(require_company_owner),
+    _mod: str = Depends(require_firm_module("fleet")),
     store: TenantStore = Depends(get_tenant_store_write),
 ):
     item = fleet_svc.create_fleet_item(
@@ -2507,6 +2515,7 @@ def patch_fleet_item(
     item_id: str,
     body: FleetPatchBody,
     _owner_id: str = Depends(require_company_owner),
+    _mod: str = Depends(require_firm_module("fleet")),
     store: TenantStore = Depends(get_tenant_store_write),
 ):
     item = fleet_svc.patch_fleet_item(store, item_id, body.model_dump(exclude_unset=True))
@@ -2517,6 +2526,7 @@ def patch_fleet_item(
 def delete_fleet_item(
     item_id: str,
     _owner_id: str = Depends(require_company_owner),
+    _mod: str = Depends(require_firm_module("fleet")),
     store: TenantStore = Depends(get_tenant_store_write),
 ):
     fleet_svc.remove_fleet_item(store, item_id)

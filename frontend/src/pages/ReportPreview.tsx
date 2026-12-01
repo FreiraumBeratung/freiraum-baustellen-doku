@@ -9,7 +9,9 @@ import {
   type FleetItem,
 } from '../api/client'
 import { OfficeSendPicker } from '../components/OfficeSendPicker'
+import { OfficeSentHomeBanner } from '../components/OfficeSentHomeBanner'
 import { BigButton, Card, PageTitle, ActionSignal } from '../components/ui'
+import { useOfficeSendFollowup } from '../hooks/useOfficeSendFollowup'
 import { BreakMinutesSelect } from '../components/BreakMinutesSelect'
 import { useWriteBlocked } from '../hooks/useWriteBlocked'
 import { ReportPhotosSection } from '../components/ReportPhotosSection'
@@ -461,19 +463,22 @@ function FleetPickQuiet({
   selectedLabels: string[]
   onPick: (label: string) => void
 }) {
+  const { firmModules } = useAuth()
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<FleetItem[]>([])
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
-    if (!open || loaded || disabled) return
+    if (!firmModules.fleet || !open || loaded || disabled) return
     listFleet()
       .then((r) => setItems((r.items || []).filter((x) => x.active !== false)))
       .catch(() => setItems([]))
       .finally(() => setLoaded(true))
-  }, [open, loaded, disabled])
+  }, [firmModules.fleet, open, loaded, disabled])
 
   const taken = new Set(selectedLabels.map((x) => x.trim().toLowerCase()).filter(Boolean))
+
+  if (!firmModules.fleet) return null
 
   return (
     <div className="mt-3">
@@ -664,6 +669,7 @@ function ReportPreviewInner({
   const [companyName, setCompanyName] = useState('')
   const [officeEmail, setOfficeEmail] = useState('')
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
+  const [returnHomeAfterOfficeSend, setReturnHomeAfterOfficeSend] = useState(false)
   const [dlBusy, setDlBusy] = useState(false)
   const [dlErr, setDlErr] = useState('')
   const [officeBusy, setOfficeBusy] = useState(false)
@@ -673,15 +679,21 @@ function ReportPreviewInner({
   const [moreOpen, setMoreOpen] = useState(false)
   const [roster, setRoster] = useState<{ id: string; name: string; active?: boolean }[]>([])
   const [projects, setProjects] = useState<EditProject[]>([])
+  const { sentOnce, goingHome, beginSend, endSend, markSent, goHomeNow } =
+    useOfficeSendFollowup(returnHomeAfterOfficeSend)
 
   useEffect(() => {
-    api<{ companyName: string; officeEmail: string; logoUrl: string | null }>('/api/company-profile').then(
-      (p) => {
-        setCompanyName(p.companyName)
-        setOfficeEmail(p.officeEmail)
-        setLogoUrl(p.logoUrl)
-      },
-    )
+    api<{
+      companyName: string
+      officeEmail: string
+      logoUrl: string | null
+      returnHomeAfterOfficeSend?: boolean
+    }>('/api/company-profile').then((p) => {
+      setCompanyName(p.companyName)
+      setOfficeEmail(p.officeEmail)
+      setLogoUrl(p.logoUrl)
+      setReturnHomeAfterOfficeSend(Boolean(p.returnHomeAfterOfficeSend))
+    })
   }, [])
 
   // Nur Edit-Modus: Baustellen laden (Create-Vorschau bleibt unverändert).
@@ -809,6 +821,7 @@ function ReportPreviewInner({
 
   async function sendOffice(toEmails?: string[]) {
     if (!savedReportId) return
+    if (!beginSend()) return
     setOfficeMsg('')
     setOfficeErr('')
     setOfficeBusy(true)
@@ -825,10 +838,12 @@ function ReportPreviewInner({
             ? 'SMTP ist noch nicht konfiguriert. Versand wurde simuliert.'
             : 'Bericht wurde ans Büro gesendet.',
         )
+      markSent()
     } catch (ex) {
       const m = ex instanceof Error ? ex.message : ''
       setOfficeErr(m || 'Bericht konnte nicht gesendet werden.')
     } finally {
+      endSend()
       setOfficeBusy(false)
     }
   }
@@ -1408,19 +1423,35 @@ function ReportPreviewInner({
         {saveMsg ? <ActionSignal>{saveMsg}</ActionSignal> : null}
         {timeBookingMsg ? <ActionSignal>{timeBookingMsg}</ActionSignal> : null}
         {timeBookingWarn ? <p className="text-center text-sm text-amber-400/90">{timeBookingWarn}</p> : null}
-        {officeMsg ? <ActionSignal>{officeMsg}</ActionSignal> : null}
+        {goingHome ? <OfficeSentHomeBanner message={officeMsg} /> : officeMsg ? <ActionSignal>{officeMsg}</ActionSignal> : null}
         {officeErr ? <p className="text-center text-sm text-red-400">{officeErr}</p> : null}
 
-        {savedReportId ? (
+        {savedReportId && !goingHome ? (
           <>
-            <OfficeSendPicker
-              disabled={writeBlocked || officeBusy || dlBusy}
-              onSend={(emails) => void sendOffice(emails)}
-            >
-              <BigButton type="button" disabled={writeBlocked || officeBusy || dlBusy}>
-                {officeBusy ? '…' : 'Ans Büro senden'}
+            {sentOnce ? (
+              <OfficeSendPicker
+                disabled={writeBlocked || officeBusy || dlBusy}
+                onSend={(emails) => void sendOffice(emails)}
+              >
+                <BigButton variant="secondary" type="button" disabled={writeBlocked || officeBusy || dlBusy}>
+                  {officeBusy ? '…' : 'Erneut senden'}
+                </BigButton>
+              </OfficeSendPicker>
+            ) : (
+              <OfficeSendPicker
+                disabled={writeBlocked || officeBusy || dlBusy}
+                onSend={(emails) => void sendOffice(emails)}
+              >
+                <BigButton type="button" disabled={writeBlocked || officeBusy || dlBusy}>
+                  {officeBusy ? '…' : 'Ans Büro senden'}
+                </BigButton>
+              </OfficeSendPicker>
+            )}
+            {returnHomeAfterOfficeSend && !isEditMode ? (
+              <BigButton variant="secondary" type="button" disabled={writeBlocked} onClick={goHomeNow}>
+                Fertig
               </BigButton>
-            </OfficeSendPicker>
+            ) : null}
             <BigButton
               variant="secondary"
               type="button"

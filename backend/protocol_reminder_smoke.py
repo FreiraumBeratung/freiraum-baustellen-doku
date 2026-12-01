@@ -103,6 +103,7 @@ prof = res.json()
 _expect(prof.get("protocolReminderEnabled") is False, "default reminder off")
 _expect(prof.get("protocolReminderTime") == "21:00", f"default time: {prof.get('protocolReminderTime')}")
 _expect(prof.get("includePhotosInPdf") is False, "photos default must stay off")
+_expect(prof.get("returnHomeAfterOfficeSend") is False, "return home default off")
 
 # POST ohne Erinnerungsfelder: bleibt aus / 21:00, Fotos unangetastet
 res = client.post("/api/company-profile", headers=hdrs, json=PROFILE)
@@ -111,6 +112,7 @@ prof = res.json()
 _expect(prof.get("protocolReminderEnabled") is False, "bare post must leave reminder off")
 _expect(prof.get("protocolReminderTime") == "21:00", "bare post must keep 21:00")
 _expect(prof.get("includePhotosInPdf") is False, "bare post must not turn photos on")
+_expect(prof.get("returnHomeAfterOfficeSend") is False, "bare post must leave return home off")
 
 # Ungueltige Uhr: 400, Bestand bleibt
 res = client.post(
@@ -263,5 +265,20 @@ res = client.get("/api/reminders/protocol", headers=hdrs)
 ids = {i.get("id") for i in (res.json().get("items") or [])}
 _expect(thoughts["id"] not in ids, "sent thoughts must drop")
 _expect(quick["id"] in ids, "unsent quick remains")
+
+# Nach-Versand-Home: Default aus, None-means-leave, Erinnerung unangetastet
+res = client.post(
+    "/api/company-profile",
+    headers=hdrs,
+    json={**PROFILE, "returnHomeAfterOfficeSend": True},
+)
+_expect(res.status_code == 200, f"enable return home: {res.status_code} {res.text}")
+_expect(res.json().get("returnHomeAfterOfficeSend") is True, "return home on")
+_expect(res.json().get("protocolReminderEnabled") is True, "reminder stays while enabling return home")
+_expect(res.json().get("includePhotosInPdf") is False, "photos stay off while enabling return home")
+res = client.post("/api/company-profile", headers=hdrs, json=PROFILE)
+_expect(res.status_code == 200, f"leave return home: {res.status_code} {res.text}")
+_expect(res.json().get("returnHomeAfterOfficeSend") is True, "None must leave return home on")
+_expect(res.json().get("protocolReminderEnabled") is True, "reminder still on after leave")
 
 print("PROTOCOL-REMINDER-SMOKE: OK")

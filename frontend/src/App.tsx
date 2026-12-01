@@ -102,7 +102,7 @@ export default function App() {
             <Route
               path="/fuhrpark"
               element={
-                <RequirePermission permission="company_profile">
+                <RequirePermission permission="fleet">
                   <FleetPage />
                 </RequirePermission>
               }
